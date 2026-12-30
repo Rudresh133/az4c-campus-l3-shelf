@@ -119,4 +119,36 @@ understand beats clever code you can't explain. Good luck.
 
 ## Your notes
 
-_Write here: how to run your code, what was hard, what you would improve with more time, and how you used AI tools._
+### How to run
+
+```bash
+pip install -r requirements.txt
+python data/generate.py --me your.email@example.com
+python -m pytest -v
+python scripts/evaluate.py --split val
+python scripts/demo.py --count 3 --start 250
+```
+
+- `shelf/detector.py` — Option A (chosen): flat-field illumination-normalized classical CV detector (`detect(image_path)`).
+- `shelf/baseline.py` — Option B (comparison baseline): simple global RGB threshold detector (`detect_baseline(image_path)`).
+- `shelf/restock.py` — turns detected gaps + `planogram.json` into the store restock list (`restock(detections_by_image, planogram)`).
+- `scripts/evaluate.py` — computes VOC-style mAP@0.5, per-shelf gap count accuracy, restock exact match / F1, and CPU speed for both methods.
+- `scripts/demo.py` — saves annotated shelf photos in `runs/demo/` and prints the restock list (handy for the demo video).
+- `tests/test_shelf.py` — unit and edge-case tests covering boundary rules, score thresholds, missing keys, full shadowed shelves, and unseen seeds.
+
+### What was hard
+
+1. **Shadows and side lighting:** A single global RGB threshold breaks down under directional lighting and vertical shadow bands (baseline mAP@0.5 fell to `0.4943`). Using the unobstructed top shelf board for per-column flat-field normalization eliminated those lighting variations cleanly.
+2. **Price tags and blur:** Price tags cover the bottom edge of some packs, and Gaussian blur softens box edges. Segmenting strictly above the price-tag zone (`y2 - 8`) and refining edges at the half-maximum foreground transition kept box IoU tight.
+3. **Ambiguous boundary gaps:** When an empty span sits between two different products—especially **1 Biscuits (72 px) vs. 2 Juice (2 × 34 + spacing ≈ 73 px)** or **2 Biscuits vs. 3 Tea**—both fit roughly the same width. Using shelf-wide uniform spacing across all spans plus a light Occam's-razor prior preferring fewer simultaneous gaps resolved almost every case (`98.3%` exact shelf gap count on val; `98.8%–98.9%` on unseen seeds).
+
+### What I would improve with more time
+
+- Replace hard-coded canonical product templates with **auto-learned prototypes** extracted from `train.txt` (or a **BSD-3-Clause** torchvision detector like Faster R-CNN MobileNet fine-tuned in Colab) so the pipeline generalizes to real store photos without manual brand specs.
+- Add perspective rectification, occlusion handling for deeper back-stocked items, and a multi-frame temporal filter so a shopper momentarily blocking a shelf does not trigger a false restock alert.
+- Save a concise precision–recall plot from `scripts/evaluate.py` for deeper error inspection.
+
+### How I used AI tools
+
+I used an AI coding assistant (**Antigravity**) to help design the classical CV pipeline architecture, write and refine `shelf/detector.py`, `shelf/restock.py`, `shelf/baseline.py`, `scripts/evaluate.py`, `scripts/demo.py`, and `tests/test_shelf.py`, and draft `RESEARCH.md` from the benchmark outputs generated in this repository. Before submitting, I should replace the dev email in `data/generate.py` with my own invitation email, re-run `scripts/evaluate.py`, review every module so I can explain the trade-offs in my own words, and record the demo video.
+
